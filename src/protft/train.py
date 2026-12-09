@@ -258,9 +258,13 @@ def train(cfg: TrainConfig) -> dict:
         result["best_valid_spearman"] = best
         result["test"] = M.summarize(yt, pt, [r.parent for r in test_rows], [r.topology for r in test_rows],
                                      n_boot=cfg.bootstrap, seed=cfg.seed)
-        (out / "preds_test.json").write_text(json.dumps(
-            {"y": yt, "pred": pt.tolist(), "parent": [r.parent for r in test_rows],
-             "topology": [r.topology for r in test_rows]}))
+        # gzip + 4 decimals keeps every cell's predictions committable (~100 KB instead of ~800 KB)
+        import gzip
+
+        (out / "preds_test.json.gz").write_bytes(gzip.compress(json.dumps(
+            {"y": [round(v, 4) for v in yt], "pred": [round(float(v), 4) for v in pt],
+             "parent": [r.parent for r in test_rows], "topology": [r.topology for r in test_rows]}).encode(),
+            mtime=0))
     if d.main:
         (out / "log.json").write_text(json.dumps(log))
         (out / "result.json").write_text(json.dumps(result, indent=2, default=float))

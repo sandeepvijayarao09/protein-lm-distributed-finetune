@@ -75,7 +75,7 @@ def test_torchrun_two_ranks_end_to_end(tmp_path):
     r = json.loads((out / "result.json").read_text())
     assert r["world_size"] == 2 and r["backend"] == "gloo"
     assert r["test"]["n"] == 204 and "within_parent" in r["test"]
-    assert (out / "preds_test.json").exists()
+    assert (out / "preds_test.json.gz").exists()
 
 
 def test_single_process_train_and_report(tmp_path):

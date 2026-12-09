@@ -16,6 +16,12 @@ def _ci(t) -> str:
 
 
 def _load_preds(path: Path):
+    """preds_test.json(.gz): {y, pred, parent, topology}."""
+    gz = path.with_name(path.name + ".gz") if path.suffix == ".json" else path
+    if gz.exists():
+        import gzip
+
+        return json.loads(gzip.decompress(gz.read_bytes()))
     return json.loads(path.read_text())
 
 

@@ -1,0 +1,22 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: install (CPU torch)
+        run: |
+          uv venv -p 3.12
+          uv pip install --index-url https://download.pytorch.org/whl/cpu torch
+          uv pip install -e '.[dev]'
+      - name: "tests (metrics, data, objectives, real 2-rank Gloo DDP gradient check, torchrun end-to-end)"
+        run: GLOO_SOCKET_IFNAME=lo .venv/bin/python -m pytest -q
+      - name: "tiny end-to-end demo on the committed fixture (baselines, 1 vs 2 ranks, 2x2 ablation, report)"
+        run: GLOO_SOCKET_IFNAME=lo bash scripts/demo.sh runs/ci-demo
+      - name: "committed results regenerate the committed tables"
+        run: |
+          .venv/bin/protft report --results results > /dev/null
+          git diff --exit-code results/tables.md

@@ -1,0 +1,2 @@
+Loading weights:   0%|          | 0/107 [00:00<?, ?it/s]Loading weights: 100%|██████████| 107/107 [00:00<00:00, 45846.41it/s]
+{"world_size": 1, "samples_per_s": 271.0504996932107, "best_valid_spearman": null}

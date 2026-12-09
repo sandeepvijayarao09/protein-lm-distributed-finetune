@@ -1,0 +1,6 @@
+W1209 13:29:53.614000 55958 .venv/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+Loading weights:   0%|          | 0/107 [00:00<?, ?it/s]Loading weights: 100%|██████████| 107/107 [00:00<00:00, 16382.80it/s]
+Loading weights:   0%|          | 0/107 [00:00<?, ?it/s]Loading weights:   0%|          | 0/107 [00:00<?, ?it/s]Loading weights:   0%|          | 0/107 [00:00<?, ?it/s]Loading weights: 100%|██████████| 107/107 [00:00<00:00, 12831.02it/s]
+Loading weights: 100%|██████████| 107/107 [00:00<00:00, 10505.64it/s]
+Loading weights: 100%|██████████| 107/107 [00:00<00:00, 10689.56it/s]
+{"world_size": 4, "samples_per_s": 380.32256642544655, "best_valid_spearman": null}
