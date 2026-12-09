@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import platform
+import signal
 import socket
 import subprocess
 import sys
@@ -39,13 +40,46 @@ def launch(nproc: int, train_args: list[str], log_path: Path | None = None, time
         env.setdefault("GLOO_SOCKET_IFNAME", "lo0")
     env.setdefault("TORCH_DISABLE_SHARE_RDZV_TCP_STORE", "1")
     t0 = time.perf_counter()
+    f = None
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "w") as f:
-            rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, env=env, timeout=timeout).returncode
-    else:
-        rc = subprocess.run(cmd, env=env, timeout=timeout).returncode
+        f = open(log_path, "w")
+    # own process group, so a hung run can be killed with all its worker processes
+    proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT if f else None, env=env,
+                            start_new_session=True)
+    try:
+        rc = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        rc = -9
+    finally:
+        if f:
+            f.close()
     return rc, time.perf_counter() - t0
+
+
+def launch_indep(n: int, train_args: list[str], run: Path, threads: int, timeout: float | None) -> None:
+    """Start n independent world-size-1 training processes at once (no process group)."""
+    env = dict(os.environ, OMP_NUM_THREADS=str(threads))
+    for k in ("WORLD_SIZE", "RANK", "LOCAL_RANK"):
+        env.pop(k, None)
+    procs = []
+    for i in range(n):
+        args = list(train_args)
+        args[args.index("--out") + 1] = str(run / f"p{i}")
+        (run / f"p{i}").mkdir(parents=True, exist_ok=True)
+        log = open(run / f"p{i}" / "launch.log", "w")
+        procs.append((subprocess.Popen([sys.executable, "-m", "protft.train"] + args, stdout=log,
+                                       stderr=subprocess.STDOUT, env=env, start_new_session=True), log))
+    deadline = time.perf_counter() + (timeout or 1e9)
+    for p, log in procs:
+        try:
+            p.wait(timeout=max(1.0, deadline - time.perf_counter()))
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+        log.close()
 
 
 def hardware() -> dict:
@@ -119,17 +153,37 @@ def cmd_scale(a, rest):
     for rep in range(a.repeats):
         for mode in a.modes:
             for n in a.nprocs:
-                gb = a.batch if mode == "strong" else a.batch * n
+                gb = a.batch if mode in ("strong", "indep") else a.batch * n
                 run = out / "runs" / f"{mode}-n{n}-r{rep}"
                 args = ["--bench", "--device", "cpu", "--threads", str(a.threads), "--batch-size", str(gb),
                         "--max-steps", str(a.steps), "--warmup", "5", "--out", str(run)] + rest
-                rc, wall = launch(n, args, log_path=run / "launch.log", threads=a.threads)
-                if rc != 0:
-                    print(f"{mode} n={n} r{rep} FAILED rc={rc}; see {run / 'launch.log'}", flush=True)
-                    continue
-                r = json.loads((run / "result.json").read_text())
+                wall = None
+                if mode == "indep":
+                    # control: N independent single-process runs at the same time, no communication.
+                    # If these slow down as much as DDP does, the limit is shared hardware, not Gloo.
+                    if not a.collect_only:
+                        launch_indep(n, args, run, a.threads, a.timeout)
+                    parts = [run / f"p{i}" / "result.json" for i in range(n)]
+                    if not all(p.exists() for p in parts):
+                        print(f"indep n={n} r{rep} FAILED", flush=True)
+                        continue
+                    rs = [json.loads(p.read_text()) for p in parts]
+                    r = {"samples_per_s": sum(x["samples_per_s"] for x in rs),
+                         "step_s_median": max(x["step_s_median"] for x in rs),
+                         "threads_per_rank": rs[0]["threads_per_rank"]}
+                elif a.collect_only:  # rebuild scale.json from existing run dirs
+                    if not (run / "result.json").exists():
+                        continue
+                    r = json.loads((run / "result.json").read_text())
+                else:
+                    rc, wall = launch(n, args, log_path=run / "launch.log", threads=a.threads, timeout=a.timeout)
+                    if rc != 0:
+                        print(f"{mode} n={n} r{rep} FAILED rc={rc}; see {run / 'launch.log'}", flush=True)
+                        continue
+                    r = json.loads((run / "result.json").read_text())
                 samples.append({"mode": mode, "nproc": n, "rep": rep, "global_batch": gb,
                                 "samples_per_s": r["samples_per_s"], "step_s_median": r["step_s_median"],
+                                "allreduce_ms": r.get("allreduce_ms_median"),
                                 "threads_per_rank": r["threads_per_rank"], "wall_s": wall})
                 print(f"r{rep} {mode:6s} n={n} gb={gb}: {r['samples_per_s']:.1f} samples/s", flush=True)
     import numpy as np
@@ -142,9 +196,14 @@ def cmd_scale(a, rest):
             if not v:
                 continue
             med = float(np.median(v))
+            ar = [s["allreduce_ms"] for s in samples if s["mode"] == mode and s["nproc"] == n
+                  and s.get("allreduce_ms") is not None]
+            steps_ = [s["step_s_median"] for s in samples if s["mode"] == mode and s["nproc"] == n]
             base = med if n == a.nprocs[0] and base is None else base
             n0 = a.nprocs[0]
             rows.append({"mode": mode, "nproc": n, "samples_per_s_median": med, "samples_per_s_all": v,
+                         "step_ms_median": float(np.median(steps_)) * 1000,
+                         "allreduce_ms_median": float(np.median(ar)) if ar else None,
                          "speedup": med / base if base else None,
                          "efficiency": (med / base) / (n / n0) if base else None})
     res = {"hardware": hardware(), "threads_per_rank": a.threads, "steps": a.steps, "repeats": a.repeats,
@@ -204,6 +263,8 @@ def main(argv=None):
     s.add_argument("--steps", type=int, default=40)
     s.add_argument("--repeats", type=int, default=3)
     s.add_argument("--out", default="results/scale")
+    s.add_argument("--collect-only", action="store_true", help="re-aggregate existing runs, launch nothing")
+    s.add_argument("--timeout", type=float, default=300, help="kill a run (all ranks) after this many seconds")
     s = sub.add_parser("ablate")
     s.add_argument("--sizes", type=lambda v: [int(x) for x in v.split(",")], default=[2000, 8000, 32000])
     s.add_argument("--objectives", type=lambda v: v.split(","), default=["probe", "mse", "rank", "mse_mlm"])

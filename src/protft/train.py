@@ -7,6 +7,7 @@ with batch N*B (tests/test_ddp.py checks the gradients match).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import math
@@ -35,6 +36,7 @@ class TrainConfig:
     n_train: int | None = None
     exclude_topology: str | None = None
     batch_size: int = 32  # GLOBAL batch; each rank gets batch_size // world_size
+    accum: int = 1  # micro-batches per optimizer step on each rank (DDP no_sync on all but the last)
     max_steps: int = 500
     lr: float = 1e-4
     head_lr: float = 1e-3
@@ -192,10 +194,17 @@ def train(cfg: TrainConfig) -> dict:
     for step in range(cfg.max_steps):
         _sync(d)
         t0 = time.perf_counter()
-        ids, attn, y = to_tensors(batches.batch(step), mu, sd, d.device)
-        loss, parts = loss_fn(model, cfg.objective, ids, attn, y, cfg.mlm_weight, cfg.rank_weight, gen)
+        rows = batches.batch(step)
+        k = max(1, cfg.accum)
+        chunks = [rows[i::k] for i in range(k)] if k > 1 else [rows]
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        for ci, chunk in enumerate(chunks):
+            ids, attn, y = to_tensors(chunk, mu, sd, d.device)
+            # all-reduce gradients only on the last micro-batch (DDP no_sync on the others)
+            ctx = model.no_sync() if (d.backend is not None and ci < k - 1) else contextlib.nullcontext()
+            with ctx:
+                loss, parts = loss_fn(model, cfg.objective, ids, attn, y, cfg.mlm_weight, cfg.rank_weight, gen)
+                (loss / k).backward()
         torch.nn.utils.clip_grad_norm_(core.parameters(), 1.0)
         opt.step()
         sched.step()
@@ -229,6 +238,19 @@ def train(cfg: TrainConfig) -> dict:
         "step_s_median": float(np.median(st_max)) if len(st_max) else None,
         "samples_per_s": float(cfg.batch_size / np.median(st_max)) if len(st_max) else None,
     }
+    if d.backend is not None and cfg.bench:
+        # isolated cost of one gradient all-reduce (same size as the trainable params), median of 10
+        flat = torch.zeros(n_trainable, dtype=torch.float32, device=d.device)
+        ts = []
+        for _ in range(12):
+            dist.barrier()
+            _sync(d)
+            t1 = time.perf_counter()
+            dist.all_reduce(flat)
+            _sync(d)
+            ts.append(time.perf_counter() - t1)
+        result["allreduce_ms_median"] = float(np.median(ts[2:]) * 1000)
+        result["grad_mb"] = n_trainable * 4 / 1e6
     if not cfg.bench and d.main:
         core.load_state_dict(best_state)
         pt = predict(core, test_rows, mu, sd, d.device)

@@ -20,22 +20,34 @@ def _load_preds(path: Path):
 
 
 def scale_section(res: Path) -> list[str]:
-    f = res / "scale" / "scale.json"
-    if not f.exists():
+    files = sorted(res.glob("scale*/scale.json"))
+    if not files:
         return []
-    s = json.loads(f.read_text())
-    hw = s["hardware"]
-    L = ["## DDP scaling (CPU ranks over Gloo)", "",
-         f"Hardware: {hw.get('cpu', '?')}, {hw['cpu_count']} cores, torch {hw['torch']}. "
-         f"{s['threads_per_rank']} threads per rank, {s['steps']} steps per run (first 10% dropped), "
-         f"median of {s['repeats']} interleaved repeats. Every 'GPU' here is a CPU worker process.", "",
-         "| mode | ranks | global batch | samples/s (median) | speedup | scaling efficiency |",
-         "|---|---:|---:|---:|---:|---:|"]
-    for r in s["rows"]:
-        gb = s["batch"] if r["mode"] == "strong" else s["batch"] * r["nproc"]
-        L.append(f"| {r['mode']} | {r['nproc']} | {gb} | {r['samples_per_s_median']:.1f} | "
-                 f"{r['speedup']:.2f}x | {r['efficiency'] * 100:.0f}% |")
-    return L + [""]
+    L = ["## DDP scaling (CPU ranks over Gloo)", ""]
+    for f in files:
+        s = json.loads(f.read_text())
+        hw = s["hardware"]
+        extra = " ".join(s.get("extra_args", []))
+        accum = 1
+        if "--accum" in s.get("extra_args", []):
+            accum = int(s["extra_args"][s["extra_args"].index("--accum") + 1])
+        L += [f"### `{f.parent.name}` (gradient accumulation = {accum})", "",
+              f"Hardware: {hw.get('cpu', '?')}, {hw['cpu_count']} cores, torch {hw['torch']}. "
+              f"{s['threads_per_rank']} threads per rank, {s['steps']} optimizer steps per run (first 10% "
+              f"dropped), median of {s['repeats']} interleaved repeats. Extra args: `{extra or '-'}`. "
+              "Every 'GPU' here is a CPU worker process.", "",
+              "| mode | ranks | global batch | samples/s (median) | step ms | 1 grad all-reduce ms | speedup | "
+              "scaling efficiency |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for r in s["rows"]:
+            gb = s["batch"] if r["mode"] in ("strong", "indep") else s["batch"] * r["nproc"]
+            ar = r.get("allreduce_ms_median")
+            sm = r.get("step_ms_median")
+            sm_s = f"{sm:.0f}" if sm is not None else "-"
+            ar_s = f"{ar:.1f}" if ar is not None else "-"
+            L.append(f"| {r['mode']} | {r['nproc']} | {gb} | {r['samples_per_s_median']:.1f} | {sm_s} | {ar_s} | "
+                     f"{r['speedup']:.2f}x | {r['efficiency'] * 100:.0f}% |")
+        L.append("")
+    return L
 
 
 def baseline_section(res: Path) -> list[str]:
