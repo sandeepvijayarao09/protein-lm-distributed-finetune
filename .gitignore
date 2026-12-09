@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+/.venv/
+/data/
+/runs/
+/hf_cache/
+*.egg-info/
+.DS_Store
+*.pt
