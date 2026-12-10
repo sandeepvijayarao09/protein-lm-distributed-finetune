@@ -16,5 +16,5 @@ for top in none EEHEE EHEE HEEH HHH; do
   [ -f "results/ood/$top/result.json" ] && continue
   ex=()
   [ "$top" != none ] && ex=(--exclude-topology "$top")
-  $P train --objective mse "${ex[@]}" --out "results/ood/$top" "${COMMON[@]}"
+  $P train --objective mse ${ex[@]+"${ex[@]}"} --out "results/ood/$top" "${COMMON[@]}"
 done

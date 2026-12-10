@@ -1,0 +1,90 @@
+{
+  "config": {
+    "data_root": "data/stability",
+    "out": "results/ablation/mse-n53614-s2",
+    "pretrained": "facebook/esm2_t6_8M_UR50D",
+    "tiny": null,
+    "objective": "mse",
+    "n_train": 53614,
+    "exclude_topology": null,
+    "batch_size": 32,
+    "accum": 1,
+    "max_steps": 2000,
+    "lr": 0.0001,
+    "head_lr": 0.001,
+    "weight_decay": 0.01,
+    "warmup": 100,
+    "eval_every": 200,
+    "n_valid": null,
+    "n_test": null,
+    "seed": 2,
+    "device": "auto",
+    "threads": 0,
+    "mlm_weight": 0.5,
+    "rank_weight": 1.0,
+    "bench": false,
+    "bootstrap": 1000,
+    "extra": {}
+  },
+  "world_size": 1,
+  "device": "mps",
+  "backend": null,
+  "threads_per_rank": 5,
+  "n_train": 53614,
+  "trainable_params": 7512001,
+  "wall_s": 97.68364350008778,
+  "step_s_median": 0.04308133292943239,
+  "samples_per_s": 742.7811031849058,
+  "best_valid_spearman": 0.7845338498822253,
+  "test": {
+    "n": 12851,
+    "spearman": [
+      0.7059942865193749,
+      0.6954232074235104,
+      0.7159434862699917
+    ],
+    "spearman_cluster": [
+      0.7059942865193749,
+      0.5026618229547378,
+      0.8520486281756287
+    ],
+    "within_parent": [
+      0.5466883542647984,
+      0.4846610628206768,
+      0.6072637676134024
+    ],
+    "pearson": 0.7139361132718771,
+    "rmse": 0.30893866190609,
+    "spearman_designed": 0.7270287013669509,
+    "spearman_natural": 0.5020340693881001,
+    "per_parent": {
+      "EEHEE_rd3_0037": 0.6507491456714537,
+      "EEHEE_rd3_1498": 0.7511323654567199,
+      "EEHEE_rd3_1702": 0.4865839141420657,
+      "EEHEE_rd3_1716": 0.6966699766673795,
+      "EHEE_0882": 0.5879005516372873,
+      "EHEE_rd2_0005": 0.5855887006921822,
+      "EHEE_rd3_0015": 0.49628903751122433,
+      "HEEH_rd2_0779": 0.3325875284901748,
+      "HEEH_rd3_0223": 0.4568163269565168,
+      "HEEH_rd3_0726": 0.6445855059577864,
+      "HEEH_rd3_0872": 0.7659415407070724,
+      "HHH_0142": 0.4479678672219993,
+      "HHH_rd2_0134": 0.5357462686476491,
+      "HHH_rd3_0138": 0.5469275883743463,
+      "Pin1": 0.40823759537219895,
+      "hYAP65": 0.3248018791391374,
+      "villin": 0.5751762298563795
+    },
+    "beneficial_acc": [
+      0.6992364033037245,
+      0.6653337042668155,
+      0.725922278643601
+    ],
+    "beneficial_bacc": [
+      0.6410803831966885,
+      0.6145525713274093,
+      0.6707198376697854
+    ]
+  }
+}
