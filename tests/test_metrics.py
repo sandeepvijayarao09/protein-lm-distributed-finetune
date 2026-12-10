@@ -40,6 +40,25 @@ def test_paired_diff_detects_better_model():
     assert r["diff"] > 0 and r["lo"] > 0 and r["p_b_not_better"] < 0.01
 
 
+def test_beneficial_accuracy():
+    # parent at y=1; mutants 0 (worse) and 2 (better)
+    y = [1.0, 0.0, 2.0, 5.0, 4.0, 6.0]
+    g = ["a", "a", "a", "b", "b", "b"]
+    isp = [True, False, False, True, False, False]
+    assert M.beneficial_accuracy(y, y, g, isp) == 1.0
+    flipped = [1.0, 2.0, 0.0, 5.0, 6.0, 4.0]
+    assert M.beneficial_accuracy(y, flipped, g, isp) == 0.0
+    pt, lo, hi = M.beneficial_accuracy_ci(y, y, g, isp, n_boot=50)
+    assert pt == lo == hi == 1.0
+    never = [1.0, 0.0, 0.0, 5.0, 0.0, 0.0]  # "nothing beats the parent" shortcut
+    assert M.beneficial_accuracy(y, never, g, isp) == 0.5
+    assert M.beneficial_accuracy(y, never, g, isp, balanced=True) == 0.5
+    skew_y = [1.0, 0.0, 0.0, 0.0, 2.0]  # 3 of 4 mutants are worse than the parent
+    skew_g, skew_p = ["a"] * 5, [True, False, False, False, False]
+    assert M.beneficial_accuracy(skew_y, [1, 0, 0, 0, 0], skew_g, skew_p) == 0.75
+    assert M.beneficial_accuracy(skew_y, [1, 0, 0, 0, 0], skew_g, skew_p, balanced=True) == 0.5
+
+
 def test_summarize_keys():
     y = list(range(20))
     s = M.summarize(y, y, ["a"] * 10 + ["b"] * 10, ["HHH"] * 10 + ["villin"] * 10, n_boot=50)

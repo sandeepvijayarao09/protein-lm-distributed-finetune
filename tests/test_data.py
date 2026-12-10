@@ -13,6 +13,7 @@ def test_fixture_loads():
     assert len(sp["train"]) == 400 and len(sp["valid"]) == 80
     parents = {r.parent for r in sp["test"]}
     assert len(parents) == 17
+    assert sum(r.is_parent for r in sp["test"]) == 17  # every neighbourhood keeps its parent row
     assert {"hYAP65", "Pin1", "villin"} <= {r.topology for r in sp["test"]}
     assert all(43 <= len(r.seq) <= 50 for r in sp["train"])
 

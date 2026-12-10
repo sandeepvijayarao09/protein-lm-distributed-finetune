@@ -63,9 +63,13 @@ def baseline_section(res: Path) -> list[str]:
     b = json.loads(f.read_text())
     L = ["## Baselines and shortcut probes (full TAPE test set)", "",
          "| predictor | Spearman (95% CI, example bootstrap) | Spearman (parent-cluster CI) | "
-         "within-parent Spearman (cluster CI) |", "|---|---|---|---|"]
+         "within-parent Spearman (cluster CI) | beneficial-mutation accuracy (cluster CI) | balanced accuracy |",
+         "|---|---|---|---|---|---|"]
     for name, s in b.items():
-        L.append(f"| {name} | {_ci(s['spearman'])} | {_ci(s['spearman_cluster'])} | {_ci(s['within_parent'])} |")
+        acc = _ci(s["beneficial_acc"]) if "beneficial_acc" in s else "-"
+        bacc = _ci(s["beneficial_bacc"]) if "beneficial_bacc" in s else "-"
+        L.append(f"| {name} | {_ci(s['spearman'])} | {_ci(s['spearman_cluster'])} | {_ci(s['within_parent'])} "
+                 f"| {acc} | {bacc} |")
     return L + [""]
 
 
@@ -84,18 +88,42 @@ def ablation_section(res: Path) -> list[str]:
     sizes = sorted({k[1] for k in cells})
     L = ["## Ablation: training-set size x objective (TAPE test set, 12,851 mutants of 17 parents)", "",
          "Metric: Spearman (95% example-bootstrap CI). Within-parent = mean Spearman inside each parent's "
-         "single-mutant neighbourhood (95% parent-cluster bootstrap CI).", "",
-         "| objective | n_train | steps | valid Spearman | test Spearman | test within-parent | natural (3 parents) |",
-         "|---|---:|---:|---:|---|---|---:|"]
+         "single-mutant neighbourhood (95% parent-cluster bootstrap CI). Beneficial-mutation accuracy = "
+         "TAPE's stability accuracy: is the mutant predicted more stable than its parent, and is it? "
+         "Most mutants are destabilising, so always answering 'no' already scores about 0.75; the balanced "
+         "accuracy (mean of the hit rates on beneficial and non-beneficial mutants) puts that shortcut at "
+         "0.50 (both parent-cluster CIs).", "",
+         "| objective | n_train | seed | valid Spearman | test Spearman | test within-parent | "
+         "beneficial-mutation accuracy | balanced accuracy | natural (3 parents) |",
+         "|---|---:|---:|---:|---|---|---|---|---:|"]
     for o in objs:
         for n in sizes:
             for key in sorted(k for k in cells if k[0] == o and k[1] == n):
                 r, _ = cells[key]
                 t = r["test"]
-                L.append(f"| {o} | {n} | {r['config']['max_steps']} | {r['best_valid_spearman']:.3f} | "
-                         f"{_ci(t['spearman'])} | {_ci(t['within_parent'])} | {t['spearman_natural']:.3f} |")
+                acc = _ci(t["beneficial_acc"]) if "beneficial_acc" in t else "-"
+                bacc = _ci(t["beneficial_bacc"]) if "beneficial_bacc" in t else "-"
+                L.append(f"| {o} | {n} | {key[2]} | {r['best_valid_spearman']:.3f} | "
+                         f"{_ci(t['spearman'])} | {_ci(t['within_parent'])} | {acc} | {bacc} | "
+                         f"{t['spearman_natural']:.3f} |")
+    # seed spread where several seeds exist
+    multi = defaultdict(list)
+    for (o, n, s), (r, _) in cells.items():
+        multi[(o, n)].append(r["test"])
+    seeded = {k: v for k, v in multi.items() if len(v) > 1}
+    if seeded:
+        L += ["", "### Seed spread (cells with several seeds; mean ± sd over seeds)", "",
+              "| objective | n_train | seeds | test Spearman | within-parent | beneficial-mutation accuracy | "
+              "balanced accuracy |",
+              "|---|---:|---:|---|---|---|---|"]
+        for (o, n), ts in sorted(seeded.items()):
+            def ms(key):
+                v = np.array([t[key][0] for t in ts if key in t])
+                return f"{v.mean():.3f} ± {v.std(ddof=1):.3f}" if len(v) > 1 else "-"
+            L.append(f"| {o} | {n} | {len(ts)} | {ms('spearman')} | {ms('within_parent')} | {ms('beneficial_acc')} "
+                     f"| {ms('beneficial_bacc')} |")
     # paired comparisons on identical test rows
-    L += ["", "### Paired differences (same test rows, 1000 bootstrap resamples)", "",
+    L += ["", "### Paired differences (seed 0, same test rows, 1000 bootstrap resamples)", "",
           "| comparison | metric | diff | 95% CI | share of resamples with no gain |", "|---|---|---:|---|---:|"]
     pairs = []
     if sizes:

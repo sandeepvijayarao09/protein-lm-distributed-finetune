@@ -28,10 +28,16 @@ class Example:
     y: float
     topology: str
     parent: str
+    id: str = ""
 
     @property
     def designed(self) -> bool:
         return self.topology in DESIGNED
+
+    @property
+    def is_parent(self) -> bool:
+        """The unmutated parent itself (designs: '<name>.pdb'; natural proteins: id == topology)."""
+        return self.id.endswith(".pdb") or (bool(self.id) and self.id == self.topology)
 
 
 def download(data_dir: str | Path = "data") -> Path:
@@ -60,7 +66,7 @@ def _parse(row: dict) -> Example:
     # Designed mutants carry their parent design; natural-protein mutants (hYAP65, Pin1, villin) carry
     # their own id, so the neighbourhood for those is the protein itself.
     parent = str(row.get("parent") or row.get("id")) if top in DESIGNED else top
-    return Example(row["primary"], float(y), top, parent)
+    return Example(row["primary"], float(y), top, parent, str(row.get("id", "")))
 
 
 def load_split(split: str, root: str | Path) -> list[Example]:
@@ -99,8 +105,11 @@ def write_fixture(src_root: str | Path, dst: str | Path, n_train: int = 400, n_v
                 by_parent.setdefault(key, []).append(r)
             keep = []
             for p in sorted(by_parent):
-                keep += rng.sample(by_parent[p], min(n_test_per_parent, len(by_parent[p])))
+                group = by_parent[p]
+                par = [r for r in group if r["id"].endswith(".pdb") or r["id"] == r["topology"]]
+                rest = [r for r in group if r not in par]
+                keep += par[:1] + rng.sample(rest, min(n_test_per_parent - 1, len(rest)))
         else:
             keep = rng.sample(rows, n_train if split == "train" else n_valid)
-        slim = [{k: r[k] for k in ("primary", "stability_score", "topology", "parent")} for r in keep]
+        slim = [{k: r[k] for k in ("id", "primary", "stability_score", "topology", "parent")} for r in keep]
         (dst / f"stability_{split}.json").write_text(json.dumps(slim))

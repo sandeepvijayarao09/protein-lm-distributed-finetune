@@ -34,9 +34,55 @@ Hardware: Apple M5 Pro, 15 cores, torch 2.15.0. 2 threads per rank, 40 optimizer
 
 ## Baselines and shortcut probes (full TAPE test set)
 
-| predictor | Spearman (95% CI, example bootstrap) | Spearman (parent-cluster CI) | within-parent Spearman (cluster CI) |
-|---|---|---|---|
-| topology_mean | 0.028 [0.010, 0.046] | 0.028 [-0.401, 0.469] | 0.000 [0.000, 0.000] |
-| parent_oracle | 0.769 [0.759, 0.779] | 0.769 [0.602, 0.830] | 0.000 [0.000, 0.000] |
-| composition_ridge | 0.063 [0.045, 0.081] | 0.063 [-0.307, 0.447] | 0.332 [0.278, 0.381] |
-| onehot_ridge | 0.521 [0.509, 0.534] | 0.521 [0.234, 0.701] | 0.239 [0.194, 0.284] |
+| predictor | Spearman (95% CI, example bootstrap) | Spearman (parent-cluster CI) | within-parent Spearman (cluster CI) | beneficial-mutation accuracy (cluster CI) | balanced accuracy |
+|---|---|---|---|---|---|
+| topology_mean | 0.028 [0.010, 0.046] | 0.028 [-0.401, 0.469] | 0.000 [0.000, 0.000] | 0.749 [0.672, 0.814] | 0.500 [0.500, 0.500] |
+| parent_oracle | 0.769 [0.759, 0.779] | 0.769 [0.602, 0.830] | 0.000 [0.000, 0.000] | 0.749 [0.672, 0.814] | 0.500 [0.500, 0.500] |
+| composition_ridge | 0.063 [0.045, 0.081] | 0.063 [-0.307, 0.447] | 0.332 [0.278, 0.381] | 0.610 [0.584, 0.636] | 0.610 [0.587, 0.632] |
+| onehot_ridge | 0.521 [0.509, 0.534] | 0.521 [0.234, 0.701] | 0.239 [0.194, 0.284] | 0.601 [0.582, 0.619] | 0.584 [0.565, 0.603] |
+
+## Ablation: training-set size x objective (TAPE test set, 12,851 mutants of 17 parents)
+
+Metric: Spearman (95% example-bootstrap CI). Within-parent = mean Spearman inside each parent's single-mutant neighbourhood (95% parent-cluster bootstrap CI). Beneficial-mutation accuracy = TAPE's stability accuracy: is the mutant predicted more stable than its parent, and is it? Most mutants are destabilising, so always answering 'no' already scores about 0.75; the balanced accuracy (mean of the hit rates on beneficial and non-beneficial mutants) puts that shortcut at 0.50 (both parent-cluster CIs).
+
+| objective | n_train | seed | valid Spearman | test Spearman | test within-parent | beneficial-mutation accuracy | balanced accuracy | natural (3 parents) |
+|---|---:|---:|---:|---|---|---|---|---:|
+| probe | 1000 | 0 | 0.594 | 0.669 [0.658, 0.678] | 0.426 [0.378, 0.471] | - | - | 0.710 |
+| probe | 4000 | 0 | 0.606 | 0.662 [0.651, 0.671] | 0.490 [0.443, 0.537] | - | - | 0.719 |
+| mse | 1000 | 0 | 0.622 | 0.552 [0.537, 0.567] | 0.368 [0.321, 0.415] | - | - | 0.439 |
+| mse | 4000 | 0 | 0.699 | 0.548 [0.533, 0.562] | 0.466 [0.416, 0.513] | - | - | 0.444 |
+| rank | 1000 | 0 | 0.639 | 0.525 [0.509, 0.539] | 0.339 [0.274, 0.398] | - | - | 0.396 |
+| mse_mlm | 1000 | 0 | 0.642 | 0.603 [0.590, 0.615] | 0.387 [0.336, 0.434] | - | - | 0.496 |
+
+### Paired differences (seed 0, same test rows, 1000 bootstrap resamples)
+
+| comparison | metric | diff | 95% CI | share of resamples with no gain |
+|---|---|---:|---|---:|
+| probe n=4000 vs mse n=4000 | spearman | +0.114 | [+0.102, +0.126] | 0.000 |
+| probe n=4000 vs mse n=4000 | within | +0.024 | [-0.011, +0.060] | 0.101 |
+| probe n=4000 vs probe n=1000 | spearman | -0.007 | [-0.012, -0.003] | 1.000 |
+| probe n=4000 vs probe n=1000 | within | +0.064 | [+0.044, +0.083] | 0.000 |
+| mse n=4000 vs mse n=1000 | spearman | -0.005 | [-0.022, +0.012] | 0.698 |
+| mse n=4000 vs mse n=1000 | within | +0.097 | [+0.049, +0.149] | 0.000 |
+
+## Per-parent within-neighbourhood Spearman (best-valid cell: mse, n=4000)
+
+| parent | topology | designed? | model | one-hot ridge |
+|---|---|---|---:|---:|
+| EEHEE_rd3_1498 | EEHEE | designed | 0.652 | 0.232 |
+| EHEE_0882 | EHEE | designed | 0.599 | 0.274 |
+| EHEE_rd2_0005 | EHEE | designed | 0.595 | 0.441 |
+| EEHEE_rd3_0037 | EEHEE | designed | 0.572 | 0.228 |
+| HEEH_rd3_0872 | HEEH | designed | 0.531 | 0.259 |
+| HHH_rd3_0138 | HHH | designed | 0.500 | 0.308 |
+| EEHEE_rd3_1716 | EEHEE | designed | 0.494 | 0.352 |
+| HHH_rd2_0134 | HHH | designed | 0.486 | 0.280 |
+| HEEH_rd3_0726 | HEEH | designed | 0.471 | 0.284 |
+| villin | villin | natural | 0.471 | 0.028 |
+| EEHEE_rd3_1702 | EEHEE | designed | 0.445 | 0.271 |
+| EHEE_rd3_0015 | EHEE | designed | 0.441 | 0.299 |
+| HHH_0142 | HHH | designed | 0.409 | 0.175 |
+| Pin1 | Pin1 | natural | 0.365 | 0.197 |
+| hYAP65 | hYAP65 | natural | 0.321 | 0.111 |
+| HEEH_rd3_0223 | HEEH | designed | 0.285 | 0.141 |
+| HEEH_rd2_0779 | HEEH | designed | 0.283 | 0.188 |

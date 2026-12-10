@@ -120,7 +120,53 @@ def _metric_fn(metric: str):
     raise ValueError(metric)
 
 
-def summarize(y, p, parents, topologies, n_boot: int = 1000, seed: int = 0) -> dict:
+def beneficial_accuracy(y, p, groups, is_parent, balanced: bool = False) -> float:
+    """TAPE's stability accuracy: a mutant is 'beneficial' if it is more stable than its parent; the model
+    is right when (pred_mut > pred_parent) == (y_mut > y_parent). Pooled over all mutants.
+    Most mutants are destabilising, so 'never beneficial' already scores ~0.75 here; balanced=True
+    averages the hit rate on beneficial and on non-beneficial mutants (that shortcut scores 0.5)."""
+    y, p = np.asarray(y, float), np.asarray(p, float)
+    groups, is_parent = np.asarray(groups), np.asarray(is_parent, bool)
+    truth, guess = [], []
+    for g in np.unique(groups):
+        ix = np.flatnonzero(groups == g)
+        par = ix[is_parent[ix]]
+        if len(par) == 0:
+            continue
+        mut = ix[~is_parent[ix]]
+        truth.append(y[mut] > y[par[0]])
+        guess.append(p[mut] > p[par[0]])
+    if not truth:
+        return float("nan")
+    t, q = np.concatenate(truth), np.concatenate(guess)
+    if not balanced:
+        return float(np.mean(t == q))
+    rates = [np.mean(q[t == c] == c) for c in (True, False) if np.any(t == c)]
+    return float(np.mean(rates))
+
+
+def beneficial_accuracy_ci(y, p, groups, is_parent, n_boot: int = 1000, seed: int = 0, balanced: bool = False):
+    """(point, lo, hi) with whole parents resampled."""
+    y, p = np.asarray(y, float), np.asarray(p, float)
+    groups, is_parent = np.asarray(groups), np.asarray(is_parent, bool)
+    point = beneficial_accuracy(y, p, groups, is_parent, balanced)
+    uniq = np.unique(groups)
+    members = {g: np.flatnonzero(groups == g) for g in uniq}
+    rng = np.random.default_rng(seed)
+    stats = []
+    for _ in range(n_boot):
+        pick = rng.choice(uniq, size=len(uniq), replace=True)
+        ix = np.concatenate([members[g] for g in pick])
+        g2 = np.concatenate([np.full(len(members[g]), k) for k, g in enumerate(pick)])
+        stats.append(beneficial_accuracy(y[ix], p[ix], g2, is_parent[ix], balanced))
+    stats = np.asarray([s for s in stats if not np.isnan(s)])
+    if len(stats) == 0:
+        return float(point), float("nan"), float("nan")
+    lo, hi = np.quantile(stats, [0.025, 0.975])
+    return float(point), float(lo), float(hi)
+
+
+def summarize(y, p, parents, topologies, n_boot: int = 1000, seed: int = 0, is_parent=None) -> dict:
     """Everything the report needs for one model's test predictions."""
     y, p = np.asarray(y, float), np.asarray(p, float)
     designed = np.asarray([t in ("EEHEE", "EHEE", "HEEH", "HHH") for t in topologies])
@@ -135,4 +181,7 @@ def summarize(y, p, parents, topologies, n_boot: int = 1000, seed: int = 0) -> d
         "spearman_natural": spearman(y[~designed], p[~designed]) if (~designed).any() else float("nan"),
         "per_parent": per_group(y, p, parents),
     }
+    if is_parent is not None and any(is_parent):
+        out["beneficial_acc"] = beneficial_accuracy_ci(y, p, parents, is_parent, n_boot, seed)
+        out["beneficial_bacc"] = beneficial_accuracy_ci(y, p, parents, is_parent, n_boot, seed, balanced=True)
     return out

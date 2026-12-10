@@ -1,0 +1,80 @@
+{
+  "config": {
+    "data_root": "data/stability",
+    "out": "results/ablation/probe-n1000-s0",
+    "pretrained": "facebook/esm2_t6_8M_UR50D",
+    "tiny": null,
+    "objective": "probe",
+    "n_train": 1000,
+    "exclude_topology": null,
+    "batch_size": 32,
+    "accum": 1,
+    "max_steps": 2000,
+    "lr": 0.0001,
+    "head_lr": 0.001,
+    "weight_decay": 0.01,
+    "warmup": 100,
+    "eval_every": 200,
+    "n_valid": null,
+    "n_test": null,
+    "seed": 0,
+    "device": "auto",
+    "threads": 0,
+    "mlm_weight": 0.5,
+    "rank_weight": 1.0,
+    "bench": false,
+    "bootstrap": 1000,
+    "extra": {}
+  },
+  "world_size": 1,
+  "device": "mps",
+  "backend": null,
+  "threads_per_rank": 5,
+  "n_train": 1000,
+  "trainable_params": 103041,
+  "wall_s": 34.976119291968644,
+  "step_s_median": 0.012749520363286138,
+  "samples_per_s": 2509.8983403444777,
+  "best_valid_spearman": 0.5938403666672356,
+  "test": {
+    "n": 12851,
+    "spearman": [
+      0.6685137915238024,
+      0.6580252542461631,
+      0.6781347905904709
+    ],
+    "spearman_cluster": [
+      0.6685137915238024,
+      0.47512415316017315,
+      0.7922120572536319
+    ],
+    "within_parent": [
+      0.42608641311970824,
+      0.37754950844391005,
+      0.47113149368570295
+    ],
+    "pearson": 0.6660308044296523,
+    "rmse": 0.508844108826434,
+    "spearman_designed": 0.6588902253555603,
+    "spearman_natural": 0.7095107843661926,
+    "per_parent": {
+      "EEHEE_rd3_0037": 0.5362546055568028,
+      "EEHEE_rd3_1498": 0.4419951828084681,
+      "EEHEE_rd3_1702": 0.23541528709904647,
+      "EEHEE_rd3_1716": 0.4780669130537512,
+      "EHEE_0882": 0.530144276881655,
+      "EHEE_rd2_0005": 0.48274120813805593,
+      "EHEE_rd3_0015": 0.3641155120855894,
+      "HEEH_rd2_0779": 0.4282029459271166,
+      "HEEH_rd3_0223": 0.26219209842057306,
+      "HEEH_rd3_0726": 0.5371997449366239,
+      "HEEH_rd3_0872": 0.6137753027769712,
+      "HHH_0142": 0.3637919435826894,
+      "HHH_rd2_0134": 0.4282439121992741,
+      "HHH_rd3_0138": 0.4198575382211444,
+      "Pin1": 0.3610618173693082,
+      "hYAP65": 0.33345350670814705,
+      "villin": 0.4269572272698223
+    }
+  }
+}

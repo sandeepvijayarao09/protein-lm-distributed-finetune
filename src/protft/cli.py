@@ -135,7 +135,8 @@ def cmd_baselines(a):
     preds = B.run_all(tr, sp["valid"], test)
     y = [r.y for r in test]
     par, top = [r.parent for r in test], [r.topology for r in test]
-    out = {name: M.summarize(y, p, par, top, n_boot=a.bootstrap) for name, p in preds.items()}
+    isp = [r.is_parent for r in test]
+    out = {name: M.summarize(y, p, par, top, n_boot=a.bootstrap, is_parent=isp) for name, p in preds.items()}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(out, indent=2, default=float))
     pdir = Path(a.out).parent / "baseline_preds"
@@ -234,6 +235,31 @@ def cmd_ablate(a, rest):
                       f"({time.perf_counter() - t0:.0f}s)", flush=True)
 
 
+def cmd_rescore(a):
+    """Recompute result.json['test'] for every run dir from its saved predictions + the test split
+    (adds metrics introduced after a run finished; same bootstrap seed, so old numbers reproduce)."""
+    import gzip
+
+    from . import data as D
+    from . import metrics as M
+
+    test = D.load_split("test", a.data_root)
+    for f in sorted(Path(a.results).glob("**/preds_test.json.gz")):
+        preds = json.loads(gzip.decompress(f.read_bytes()))
+        if len(preds["y"]) != len(test) or any(abs(u - r.y) > 1e-3 for u, r in zip(preds["y"], test)):
+            print(f"skip {f}: rows do not match the test split")
+            continue
+        preds["is_parent"] = [r.is_parent for r in test]
+        f.write_bytes(gzip.compress(json.dumps(preds).encode(), mtime=0))
+        rf = f.parent / "result.json"
+        r = json.loads(rf.read_text())
+        r["test"] = M.summarize(preds["y"], preds["pred"], preds["parent"], preds["topology"],
+                                n_boot=r["config"].get("bootstrap", 1000), seed=r["config"].get("seed", 0),
+                                is_parent=preds["is_parent"])
+        rf.write_text(json.dumps(r, indent=2, default=float))
+        print(f"rescored {rf}: beneficial_acc={r['test']['beneficial_acc'][0]:.3f}")
+
+
 def cmd_report(a):
     from .report import write_report
 
@@ -273,6 +299,9 @@ def main(argv=None):
     s.add_argument("--force", action="store_true")
     s = sub.add_parser("report")
     s.add_argument("--results", default="results")
+    s = sub.add_parser("rescore")
+    s.add_argument("--results", default="results")
+    s.add_argument("--data-root", default="data/stability")
     a, rest = p.parse_known_args(argv)
     if a.cmd == "train":
         return cmd_train(a, rest)
@@ -282,7 +311,7 @@ def main(argv=None):
         return cmd_ablate(a, rest)
     if rest:
         p.error(f"unrecognized arguments: {rest}")
-    {"data": cmd_data, "baselines": cmd_baselines, "report": cmd_report}[a.cmd](a)
+    {"data": cmd_data, "baselines": cmd_baselines, "report": cmd_report, "rescore": cmd_rescore}[a.cmd](a)
 
 
 if __name__ == "__main__":
