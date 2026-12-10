@@ -7,3 +7,5 @@ __pycache__/
 *.egg-info/
 .DS_Store
 *.pt
+.pytest_cache/
+/runs_training.log
