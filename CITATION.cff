@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "protft: protein LM fine-tuning with DDP, ablations and shortcut-aware evaluation"
+authors:
+  - family-names: Vijayarao
+    given-names: Sai Sandeep Kumar
+type: software
+license: MIT
+repository-code: "https://github.com/sandeepvijayarao09/protein-lm-distributed-finetune"

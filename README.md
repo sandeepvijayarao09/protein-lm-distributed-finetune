@@ -64,7 +64,7 @@ neighbourhood, averaged over parents, with a 95% CI from a bootstrap that resamp
   +0.040 within-parent (CI [+0.009, +0.072]); at n≤4,000, probe is as good or better.
 - The two extra objectives make no reliable difference. Rank vs mse is +0.003 (CI [-0.009, +0.013]), and mse_mlm
   vs mse is +0.009 (CI [-0.017, +0.033]).
-- Balanced beneficial-mutation accuracy rises from 0.585 (mse, n=1k) to 0.639 ± 0.006 (mse, n=53.6k, 3 seeds).
+- Balanced beneficial-mutation accuracy rises from 0.585 (mse, n=1k) to 0.638 ± 0.006 (mse, n=53.6k, 3 seeds).
 
 ### Shortcut probes (why global metrics are not enough)
 

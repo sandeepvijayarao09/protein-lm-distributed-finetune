@@ -25,8 +25,8 @@ Gloo, and ablation training is single-process on MPS. No NVIDIA GPU was used.
 2. "Ran ablations on data size and objective, improving held-out accuracy from <metric> to <metric>"
    - Within-parent Spearman (main metric): **0.368 → 0.543 ± 0.006** (mse, n=1k → n=53.6k, 3 seeds). The paired
      difference at seed 0 is +0.168, parent-bootstrap 95% CI [+0.116, +0.217].
-   - Balanced beneficial-mutation accuracy: **0.585 → 0.639 ± 0.006** (same cells).
-   - TAPE's raw beneficial-mutation accuracy is 0.671 → 0.699. Do not quote it as a gain: answering "destabilising"
+   - Balanced beneficial-mutation accuracy: **0.585 → 0.638 ± 0.006** (same cells).
+   - TAPE's raw beneficial-mutation accuracy is 0.671 → 0.698 (3-seed mean). Do not quote it as a gain: answering "destabilising"
      for every mutant already scores 0.749.
    - Objective choice (rank / mse_mlm vs mse) made no reliable difference at full data; both CIs include 0.
 
